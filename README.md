@@ -5,9 +5,10 @@ An open, local-first RAG chatbot for asking questions over documents. The projec
 ## What It Does
 
 - Ingests Markdown, text, HTML, and PDF files from `data/` and builds synchronized Chroma and BM25 indexes.
-- Retrieves dense and BM25 results, fuses ranks with configurable weighted RRF, then reranks the top 20 candidates to keep the top 5.
+- Retrieves 20 dense and 20 BM25 candidates, fuses ranks with configurable weighted RRF, then reranks up to 40 candidates to keep the top 5.
 - Generates answers grounded in numbered source chunks and flags citations that an LLM judge finds unsupported.
-- Reports retrieval, citation-coverage, and completeness confidence scores; returns an evidence summary instead of generating when retrieval confidence is low.
+- Uses the evidence-only prompt and citation checks rather than an uncalibrated reranker score as a hard answer gate; returns an evidence summary if no chunks are retrieved.
+- Reports heuristic retrieval, citation-coverage, and completeness scores; the reranker estimate is not calibrated as a probability.
 - Answers user questions through a retrieval-augmented generation pipeline.
 - Preserves short-term chat context, summarized memory, and episodic memory.
 - Defaults to Ollama for local inference, while keeping the LLM layer easy to swap.
@@ -19,7 +20,7 @@ This repository was originally built as a focused academic project, but the code
 
 The design is intentionally open-ended:
 
-- The LLM provider is isolated behind a small factory in `llm_factory.py`.
+- The LLM provider is isolated behind a small factory in `generation/llm.py`.
 - The ingestion, retrieval, memory, and UI layers are separated into independent modules.
 - The code can be reused with local models, hosted APIs, or custom tools.
 - The repository is small enough to understand, but realistic enough to serve as a foundation.
@@ -57,7 +58,7 @@ flowchart TD
 
 `storage/vector_store.py`: Persists Chroma vectors and the rebuildable BM25 corpus.
 
-`app.py` launches the Gradio UI. `ingest.py` remains the CLI entry point, while `rag_pipeline.py`, `document_loader.py`, `chunking.py`, and `llm_factory.py` are compatibility exports for the modular code.
+`app.py` launches the Gradio UI, `ingest.py` is the CLI entry point for `ingestion/`, and `rag_pipeline.py` orchestrates `generation/`, `retrieval/`, `storage/`, and `memory_manager/`.
 
 The HTTP API/queue, pgvector backend, evaluation harness, tracing, migrations, and automated test suite in the broader target architecture are not present in the existing application and were intentionally not scaffolded.
 
@@ -137,7 +138,7 @@ ollama serve
 ollama pull gemma2:9b
 ```
 
-If you want Grok, OpenAI, or another API, edit `llm_factory.py` and uncomment the provider block you want to use.
+If you want Grok, OpenAI, or another API, edit `generation/llm.py` to add your provider.
 
 ### 7. Run the app
 
@@ -154,7 +155,7 @@ The code is intentionally arranged so other developers can treat it as a templat
 - Swap the model provider by editing one small file.
 - Replace the PDF domain with your own dataset.
 - Add tool integrations inside `rag_pipeline.py`.
-- Extend memory logic in `memory_manager.py`.
+- Extend memory logic in `memory_manager/memory_manager.py`.
 - Replace the UI with a web app, API server, or desktop client.
 
 If you publish this publicly, consider adding:
@@ -194,6 +195,9 @@ Document_Research_Assistant/
 │   ├── chunk.py
 │   ├── embed.py
 │   └── worker.py
+├── memory_manager/
+│   ├── __init__.py
+│   └── memory_manager.py
 ├── retrieval/
 │   ├── context.py
 │   ├── rerank.py
@@ -202,7 +206,7 @@ Document_Research_Assistant/
 │   └── vector_store.py
 ├── app.py
 ├── ingest.py
-├── memory_manager.py
+├── rag_pipeline.py
 └── requirements.txt
 ```
 

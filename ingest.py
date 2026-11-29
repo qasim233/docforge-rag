@@ -1,19 +1,24 @@
-"""Compatibility CLI for the modular document ingestion pipeline."""
+"""CLI entry point for the modular document ingestion pipeline."""
 
-from ingestion.chunk import CHUNKING_STRATEGY, split_documents
-from ingestion.extract import load_documents, load_pdfs
-from ingestion.worker import create_indexes, create_vectorstore, run_ingestion
+from app.config import settings
+from ingestion.chunk import split_documents
+from ingestion.extract import load_documents
+from ingestion.worker import create_indexes
 
-__all__ = [
-    "CHUNKING_STRATEGY",
-    "create_indexes",
-    "create_vectorstore",
-    "load_documents",
-    "load_pdfs",
-    "run_ingestion",
-    "split_documents",
-]
+
+def main() -> None:
+    """Load source documents, chunk them, and build Chroma + BM25 indexes."""
+    documents = load_documents(str(settings.data_dir))
+    chunks = split_documents(
+        documents,
+        strategy=settings.chunking_strategy,
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
+        similarity_threshold=settings.semantic_similarity_threshold,
+    )
+    create_indexes(chunks)
+    print(f"Ingestion complete; indexed chunks are stored under {settings.chroma_dir}")
 
 
 if __name__ == "__main__":
-    run_ingestion()
+    main()

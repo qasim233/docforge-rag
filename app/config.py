@@ -33,14 +33,13 @@ class Settings:
     chunk_overlap: int = 120
     semantic_similarity_threshold: float = 0.55
     dedup_similarity_threshold: float = 0.95
-    dense_top_k: int = 10
-    sparse_top_k: int = 10
-    rrf_candidate_k: int = 20
+    dense_top_k: int = 20
+    sparse_top_k: int = 20
+    rrf_candidate_k: int = 40
     reranked_top_k: int = 5
     rrf_constant: int = 60
     dense_weight: float = 0.7
     sparse_weight: float = 0.3
-    retrieval_confidence_threshold: float = 0.35
     confidence_retrieval_weight: float = 0.4
     confidence_citation_weight: float = 0.35
     confidence_completeness_weight: float = 0.25
@@ -79,16 +78,13 @@ def load_settings() -> Settings:
             "DOCFORGE_SEMANTIC_SIMILARITY_THRESHOLD", 0.55
         ),
         dedup_similarity_threshold=_env_float("DOCFORGE_DEDUP_THRESHOLD", 0.95),
-        dense_top_k=_env_int("DOCFORGE_DENSE_TOP_K", 10),
-        sparse_top_k=_env_int("DOCFORGE_SPARSE_TOP_K", 10),
-        rrf_candidate_k=_env_int("DOCFORGE_RRF_CANDIDATE_K", 20),
+        dense_top_k=_env_int("DOCFORGE_DENSE_TOP_K", 20),
+        sparse_top_k=_env_int("DOCFORGE_SPARSE_TOP_K", 20),
+        rrf_candidate_k=_env_int("DOCFORGE_RRF_CANDIDATE_K", 40),
         reranked_top_k=_env_int("DOCFORGE_RERANKED_TOP_K", 5),
         rrf_constant=_env_int("DOCFORGE_RRF_CONSTANT", 60),
         dense_weight=_env_float("DOCFORGE_DENSE_WEIGHT", 0.7),
         sparse_weight=_env_float("DOCFORGE_SPARSE_WEIGHT", 0.3),
-        retrieval_confidence_threshold=_env_float(
-            "DOCFORGE_RETRIEVAL_CONFIDENCE_THRESHOLD", 0.35
-        ),
         confidence_retrieval_weight=_env_float("DOCFORGE_CONFIDENCE_RETRIEVAL_WEIGHT", 0.4),
         confidence_citation_weight=_env_float("DOCFORGE_CONFIDENCE_CITATION_WEIGHT", 0.35),
         confidence_completeness_weight=_env_float(
@@ -103,8 +99,6 @@ def load_settings() -> Settings:
         raise ValueError("Dense and sparse retrieval weights must be non-negative")
     if settings.dense_weight + settings.sparse_weight <= 0:
         raise ValueError("At least one dense/sparse retrieval weight must be positive")
-    if not 0 <= settings.retrieval_confidence_threshold <= 1:
-        raise ValueError("DOCFORGE_RETRIEVAL_CONFIDENCE_THRESHOLD must be between 0 and 1")
     if settings.reranked_top_k <= 0 or settings.rrf_candidate_k <= 0:
         raise ValueError("Candidate and reranked result limits must be positive")
     confidence_weights = (

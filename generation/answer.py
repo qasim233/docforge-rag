@@ -111,6 +111,7 @@ def verify_citations(answer: str, documents: list[Document], question: str) -> s
 
 
 def retrieval_confidence(documents: list[Document]) -> float:
+    """Return the mean sigmoid of top reranker logits; this is not calibrated."""
     scores = [
         float(document.metadata["rerank_score"])
         for document in documents[: settings.reranked_top_k]
@@ -173,9 +174,9 @@ def _confidence_report(
 ) -> str:
     return (
         "\n\n---\n"
-        "### Answer confidence\n"
+        "### Answer assessment (heuristic)\n"
         f"- Overall: **{composite:.0%}**\n"
-        f"- Retrieval relevance: {retrieval:.0%}\n"
+        f"- Retrieval relevance estimate (uncalibrated): {retrieval:.0%}\n"
         f"- Citation coverage: {citation_coverage:.0%} "
         f"({verified_claims}/{total_claims} claims)\n"
         f"- Answer completeness: {completeness:.0%}"
@@ -209,17 +210,15 @@ def _insufficient_evidence_response(
     composite = _composite_confidence(confidence, 0.0, 0.0)
     return (
         "### I don't know - insufficient evidence\n"
-        "The retrieved material did not meet the relevance threshold, so I did "
-        "not generate a factual answer.\n\n"
+        "No document chunks were retrieved, so I could not ground a factual answer.\n\n"
         f"### What I found\n{found}\n\n"
         "### What I couldn't establish\n"
         f'- The retrieved documents do not provide sufficiently relevant evidence to answer: "{question}"\n\n'
         f"### Documents to check manually\n{manual_sources}\n\n"
-        "### Answer confidence\n"
+        "### Answer assessment (heuristic)\n"
         f"- Overall composite: **{composite:.0%}** "
-        f"(unscored answer metrics treated as 0; retrieval below the "
-        f"{settings.retrieval_confidence_threshold:.0%} threshold)\n"
-        f"- Retrieval relevance: {confidence:.0%}\n"
+        "(no answer was generated)\n"
+        f"- Retrieval relevance estimate (uncalibrated): {confidence:.0%}\n"
         "- Citation coverage: not scored (no answer generated)\n"
         "- Answer completeness: not scored (no answer generated)"
     )
@@ -237,7 +236,7 @@ def build_chain():
         _, _, retriever = get_retrievers()
         documents = retriever.invoke(question)
         relevance = retrieval_confidence(documents)
-        if relevance < settings.retrieval_confidence_threshold:
+        if not documents:
             return _insufficient_evidence_response(question, documents, relevance)
 
         memory = get_memory_manager()

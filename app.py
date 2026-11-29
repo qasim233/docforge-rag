@@ -13,7 +13,7 @@
 
 import gradio as gr                         # web UI framework
 
-from generation.answer import ask, reset_memory
+from rag_pipeline import ask, reset_memory
 
 
 # ── CHAT HANDLER ─────────────────────────────────────────────
