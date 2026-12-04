@@ -16,6 +16,11 @@ from langchain_core.documents import Document
 
 from app.config import settings
 from app.deps import get_llm, get_memory_manager
+from generation.citations import (
+    citation_claims,
+    format_citation_sources,
+    is_supported_verdict,
+)
 from generation.prompts.grounded_v1 import build_grounded_prompt
 from retrieval.context import format_context
 from retrieval.search import get_retrievers
@@ -25,18 +30,6 @@ CONFIDENCE_WEIGHTS = {
     "citation_coverage": settings.confidence_citation_weight,
     "answer_completeness": settings.confidence_completeness_weight,
 }
-
-
-def _citation_claims(answer: str) -> list[tuple[str, list[int]]]:
-    claims: list[tuple[str, list[int]]] = []
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", answer):
-        if sentence.lstrip().startswith("#"):
-            continue
-        citations = [int(match.group(1)) for match in re.finditer(r"\[(\d+)\]", sentence)]
-        claim = re.sub(r"\[(\d+)\]", "", sentence).strip(" \t-*")
-        if claim and not claim.startswith("Citation verification warnings:"):
-            claims.append((claim, citations))
-    return claims
 
 
 def _judge_citation_claim(question: str, claim: str, evidence: str) -> bool:
@@ -58,7 +51,7 @@ def _judge_citation_claim(question: str, claim: str, evidence: str) -> bool:
     verdict = (judge_prompt | get_llm() | StrOutputParser()).invoke(
         {"question": question, "claim": claim, "evidence": evidence}
     ).strip().upper()
-    return verdict == "SUPPORTED"
+    return is_supported_verdict(verdict)
 
 
 @dataclass
@@ -75,7 +68,7 @@ def audit_citations(
     question: str,
 ) -> CitationAudit:
     warnings: list[str] = []
-    claims = _citation_claims(answer)
+    claims = citation_claims(answer)
     verified_claims = 0
     for claim, citations in claims:
         claim_supported = False
@@ -104,10 +97,14 @@ def audit_citations(
 def verify_citations(answer: str, documents: list[Document], question: str) -> str:
     """Backward-compatible verifier that appends unsupported citation warnings."""
     audit = audit_citations(answer, documents, question)
-    if not audit.warnings:
-        return answer
-    warning_text = "\n".join(f"- {warning}" for warning in audit.warnings)
-    return f"{answer}\n\nCitation verification warnings:\n{warning_text}"
+    sections = [answer]
+    if audit.warnings:
+        warning_text = "\n".join(f"- {warning}" for warning in audit.warnings)
+        sections.append(f"Citation verification warnings:\n{warning_text}")
+    sources = format_citation_sources(answer, documents)
+    if sources:
+        sections.append(sources)
+    return "\n\n".join(sections)
 
 
 def retrieval_confidence(documents: list[Document]) -> float:
@@ -259,6 +256,9 @@ def build_chain():
         if citation_audit.warnings:
             warning_text = "\n".join(f"- {warning}" for warning in citation_audit.warnings)
             response += f"\n\nCitation verification warnings:\n{warning_text}"
+        sources = format_citation_sources(answer, documents)
+        if sources:
+            response += f"\n\n{sources}"
         return response + _confidence_report(
             relevance,
             citation_audit.coverage,

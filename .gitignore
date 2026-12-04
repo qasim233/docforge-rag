@@ -1,6 +1,10 @@
 langchain_cheatsheet.md
 tasks.md
 tokens
+tokens.txt
+.gravitas/
+.agents/
+skills-lock.json
 
 # Python
 __pycache__/

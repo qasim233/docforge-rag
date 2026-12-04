@@ -11,13 +11,11 @@ from ingestion.extract.html import extract_html_sections
 from ingestion.extract.markdown import extract_markdown_sections
 from ingestion.extract.pdf import extract_pdf_pages
 from ingestion.extract.plain_text import extract_text_sections
+from ingestion.source_fingerprint import SUPPORTED_EXTENSIONS
 
 DATA_DIR = str(settings.data_dir)
 RAW_DOCUMENTS_DIR = str(settings.raw_documents_dir)
 PROCESSED_DOCUMENTS_PATH = str(settings.processed_documents_path)
-SUPPORTED_EXTENSIONS = {".md", ".markdown", ".txt", ".html", ".htm", ".pdf"}
-
-
 def _make_document(
     text: str,
     source: str,

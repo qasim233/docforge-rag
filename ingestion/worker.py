@@ -13,6 +13,9 @@ from app.config import settings
 from ingestion.chunk import split_documents
 from ingestion.embed import deduplicate_chunks, get_embedding_model, indexable_chunks
 from ingestion.extract import load_documents
+from ingestion.source_fingerprint import (
+    source_documents_fingerprint,
+)
 from storage.vector_store import create_vector_collection, get_collection_ids
 from storage.vector_store import write_bm25_snapshot
 
@@ -31,10 +34,15 @@ def _write_index_manifest(manifest: dict[str, Any]) -> None:
     os.replace(temp_path, settings.index_manifest_path)
 
 
-def create_indexes(chunks: list[Document]) -> None:
+def create_indexes(
+    chunks: list[Document],
+    source_fingerprint: str | None = None,
+) -> None:
     """Build matching Chroma and BM25 indexes concurrently, then activate them."""
     if not chunks:
         raise ValueError("Cannot build indexes without document chunks")
+    if source_fingerprint is None:
+        source_fingerprint = source_documents_fingerprint(settings.data_dir)
 
     embedding_model = get_embedding_model()
     unique_chunks = deduplicate_chunks(chunks, embedding_model)
@@ -70,13 +78,17 @@ def create_indexes(chunks: list[Document]) -> None:
             "embedding_model": settings.embedding_model,
             "chunk_count": len(chunk_ids),
             "fingerprint": fingerprint,
+            "source_fingerprint": source_fingerprint,
         }
     )
     print(f"Chroma and BM25 indexes created for {len(chunk_ids)} chunks")
 
 
 def run_ingestion() -> None:
+    source_fingerprint = source_documents_fingerprint(settings.data_dir)
     documents = load_documents(str(settings.data_dir))
+    if source_documents_fingerprint(settings.data_dir) != source_fingerprint:
+        raise RuntimeError("Source documents changed during ingestion; rerun ingest.py.")
     chunks = split_documents(
         documents,
         strategy=settings.chunking_strategy,
@@ -84,5 +96,5 @@ def run_ingestion() -> None:
         chunk_overlap=settings.chunk_overlap,
         similarity_threshold=settings.semantic_similarity_threshold,
     )
-    create_indexes(chunks)
+    create_indexes(chunks, source_fingerprint=source_fingerprint)
     print(f"Ingestion complete; indexed chunks are stored under {settings.chroma_dir}")

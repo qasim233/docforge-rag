@@ -6,7 +6,7 @@ An open, local-first RAG chatbot for asking questions over documents. The projec
 
 - Ingests Markdown, text, HTML, and PDF files from `data/` and builds synchronized Chroma and BM25 indexes.
 - Retrieves 20 dense and 20 BM25 candidates, fuses ranks with configurable weighted RRF, then reranks up to 40 candidates to keep the top 5.
-- Generates answers grounded in numbered source chunks and flags citations that an LLM judge finds unsupported.
+- Generates answers grounded in numbered source chunks, shows each citation's source and page, and flags citations that an LLM judge finds unsupported.
 - Uses the evidence-only prompt and citation checks rather than an uncalibrated reranker score as a hard answer gate; returns an evidence summary if no chunks are retrieved.
 - Reports heuristic retrieval, citation-coverage, and completeness scores; the reranker estimate is not calibrated as a probability.
 - Answers user questions through a retrieval-augmented generation pipeline.
@@ -76,7 +76,8 @@ The HTTP API/queue, pgvector backend, evaluation harness, tracing, migrations, a
 - The default Ollama path requires a local model download and enough hardware to run it smoothly.
 - There is no authentication, multi-user access control, or deployment hardening yet.
 - Memory is session-oriented and simple by design, not a full production memory service.
-- The current implementation does not include eval benchmarks, citations in the UI, or streaming token output.
+- The UI displays numeric chunk citations with a source/page list; citations are not clickable links.
+- The project does not include eval benchmarks or streaming token output.
 - Hosted providers such as Grok or OpenAI require you to install their LangChain integration packages and provide your own API keys.
 
 ## Reproduce Locally
@@ -127,7 +128,11 @@ python ingest.py
 ```
 
 The command creates the Chroma database under `chroma/`, a persisted BM25
-corpus under `bm25/`, and an index manifest that keeps both indexes paired.
+corpus under `bm25/`, and an index manifest that keeps both indexes paired and
+fingerprints the source documents. Re-run `python ingest.py` after adding,
+removing, or changing files in `data/`; retrieval rejects indexes built from
+different sources. A running app detects a rebuilt index manifest on its next
+retrieval.
 
 ### 6. Choose your LLM backend
 

@@ -14,6 +14,10 @@ from pydantic import ConfigDict
 
 from app.config import settings
 from app.deps import get_embeddings, get_reranker
+from ingestion.source_fingerprint import (
+    source_documents_fingerprint,
+    validate_source_fingerprint,
+)
 from retrieval.rerank import CrossEncoderReranker
 from storage.vector_store import get_collection_ids, load_vector_collection
 
@@ -78,7 +82,9 @@ class HybridRetriever(BaseRetriever):
         return self.reranker.rerank(query, candidates, settings.reranked_top_k)
 
 
-def _read_manifest_and_records() -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def _read_manifest_and_records(
+    source_fingerprint: str | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     if not settings.index_manifest_path.is_file():
         raise FileNotFoundError(
             f"Document indexes are missing; run ingest.py to build Chroma and BM25 "
@@ -87,6 +93,12 @@ def _read_manifest_and_records() -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
     with settings.index_manifest_path.open(encoding="utf-8") as manifest_file:
         manifest = json.load(manifest_file)
+    if source_fingerprint is None:
+        source_fingerprint = source_documents_fingerprint(settings.data_dir)
+    validate_source_fingerprint(
+        manifest,
+        source_fingerprint,
+    )
     if manifest["embedding_model"] != settings.embedding_model:
         raise RuntimeError(
             "The stored index uses a different embedding model; run ingest.py to rebuild it."
@@ -111,9 +123,27 @@ def _read_manifest_and_records() -> tuple[dict[str, Any], list[dict[str, Any]]]:
     return manifest, records
 
 
-@lru_cache(maxsize=1)
 def get_retrievers() -> tuple[Any, Any, HybridRetriever]:
-    manifest, records = _read_manifest_and_records()
+    if not settings.index_manifest_path.is_file():
+        _read_manifest_and_records()
+    source_fingerprint = source_documents_fingerprint(settings.data_dir)
+    manifest_fingerprint = hashlib.sha256(
+        settings.index_manifest_path.read_bytes()
+    ).hexdigest()
+    return _get_retrievers(source_fingerprint, manifest_fingerprint)
+
+
+@lru_cache(maxsize=1)
+def _get_retrievers(
+    source_fingerprint: str,
+    manifest_fingerprint: str,
+) -> tuple[Any, Any, HybridRetriever]:
+    manifest, records = _read_manifest_and_records(source_fingerprint)
+    current_manifest_fingerprint = hashlib.sha256(
+        settings.index_manifest_path.read_bytes()
+    ).hexdigest()
+    if current_manifest_fingerprint != manifest_fingerprint:
+        raise RuntimeError("Document index changed while loading; retry the retrieval request.")
     documents = [
         Document(page_content=record["page_content"], metadata=record["metadata"])
         for record in records

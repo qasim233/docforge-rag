@@ -11,10 +11,13 @@ def format_context(documents: list[Document]) -> str:
             "source", "unknown"
         )
         heading = document.metadata.get("section_heading") or "Not specified"
+        page = document.metadata.get("page")
+        page_line = f"Page: {page}\n" if page is not None else ""
         blocks.append(
             f"[{index}]\n"
             f"Source: {source}\n"
             f"Section: {heading}\n"
+            f"{page_line}"
             f"Content:\n{document.page_content}"
         )
     return "\n\n".join(blocks)
